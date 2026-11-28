@@ -1,6 +1,6 @@
 {
 	"name": "@aoshizuku/pi-subagent",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"private": false,
 	"type": "module",
 	"description": "Subagents for pi: delegate a bounded task to a fresh in-process session with its own context window",
