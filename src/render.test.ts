@@ -60,7 +60,7 @@ describe("agent tool card", () => {
 	});
 
 	it("shows a single queued line", () => {
-		expect(card({ details: details({ status: "queued", queuePosition: 2 }), partial: true })).toEqual(["● Agent explore · find auth code · queued (2)"]);
+		expect(card({ details: details({ status: "queued", queuePosition: 2 }), partial: true })).toEqual(["◌ Agent explore · find auth code · queued (2)"]);
 	});
 
 	it("shows exactly three lines while running", () => {
@@ -89,7 +89,7 @@ describe("agent tool card", () => {
 	it("collapses a finished run to one line per status", () => {
 		expect(card({ details: details() })).toEqual(["✓ Agent explore · find auth code · 14 tools · 48.1K tok · 1m12s ▸"]);
 		expect(card({ details: details({ status: "failed", reason: "provider error: 529 overloaded", durationMs: 14_000 }), isError: true })).toEqual([
-			"✗ Agent explore · find auth code · failed: provider error: 529 overloaded · 14s ▸",
+			"× Agent explore · find auth code · failed: provider error: 529 overloaded · 14s ▸",
 		]);
 		expect(card({ details: details({ status: "aborted", durationMs: 9000 }) })[0]).toBe("■ Agent explore · find auth code · stopped · 9s ▸");
 		expect(card({ details: details({ status: "max_turns", durationMs: 362_000 }) })[0]).toBe("↻ Agent explore · find auth code · out of turns (30) · 6m02s ▸");
@@ -121,7 +121,7 @@ describe("agent tool card", () => {
 
 	it("shows a thrown error on the header line", () => {
 		expect(card({ text: 'Unknown agent type "x". Available types: explore', isError: true })).toEqual([
-			'✗ Agent explore · find auth code · Unknown agent type "x". Available types: explore',
+			'× Agent explore · find auth code · Unknown agent type "x". Available types: explore',
 		]);
 	});
 
@@ -132,7 +132,7 @@ describe("agent tool card", () => {
 		const text = "ag-8 cannot be continued: its transcript is no longer available. Start a new agent.";
 		renderAgentResult({ content: [{ type: "text", text }], details: {} } as never, { expanded: false, isPartial: false }, colorTheme, context);
 		const line = component.render(300)[0] ?? "";
-		expect(line.startsWith("<error>✗</error> ")).toBe(true);
+		expect(line.startsWith("<error>×</error> ")).toBe(true);
 		expect(line).toContain(`<error>${text}</error>`);
 		expect(line).not.toContain("undefined");
 	});
@@ -146,7 +146,7 @@ describe("agent tool card", () => {
 			"● Agent explore · find auth code · ag-2 running in background",
 		]);
 		expect(card({ details: details({ agentId: "ag-3", status: "queued", queuePosition: 2, background: true }) })).toEqual([
-			"● Agent explore · find auth code · ag-3 queued in background (2)",
+			"◌ Agent explore · find auth code · ag-3 queued in background (2)",
 		]);
 	});
 
@@ -163,7 +163,7 @@ describe("agent tool card", () => {
 		const component = renderAgentCall({ agent_id: "ag-1", message: "Also check tests.\nMore." } as never, theme, context);
 		expect(component.render(200)).toEqual(["● Agent ag-1 ← Also check tests. · follow-up"]);
 		renderAgentResult({ content: [{ type: "text", text: "Message queued for ag-1; it will be part of the report." }] } as never, { expanded: false, isPartial: false }, theme, context);
-		expect(component.render(200)).toEqual(["● Agent ag-1 ← Also check tests. · follow-up · Message queued for ag-1; it will be part of the report."]);
+		expect(component.render(200)).toEqual(["◌ Agent ag-1 ← Also check tests. · follow-up · Message queued for ag-1; it will be part of the report."]);
 	});
 });
 
@@ -287,7 +287,7 @@ describe("background card following the agent's record (docs/07 §1.4)", () => {
 		source.set(record());
 		const card = row(link);
 		source.set(record({ status: "failed", reason: "529 overloaded", endedAt: START + 14_000 }));
-		expect(card.lines()).toEqual(["✗ Agent explore · find auth code · failed · 529 overloaded · 14s"]);
+		expect(card.lines()).toEqual(["× Agent explore · find auth code · failed · 529 overloaded · 14s"]);
 
 		const stopped = new FakeSource();
 		const link2 = new CardLink();
@@ -306,7 +306,7 @@ describe("background card following the agent's record (docs/07 §1.4)", () => {
 		const link = new CardLink();
 		link.attach(source);
 		source.set(record({ status: "queued", startedAt: undefined }));
-		expect(row(link, { queued: true }).lines()).toEqual(["● Agent explore · find auth code · ag-2 queued in background"]);
+		expect(row(link, { queued: true }).lines()).toEqual(["◌ Agent explore · find auth code · ag-2 queued in background"]);
 	});
 
 	it("draws the start line dim as a whole when the record is gone", () => {
@@ -337,7 +337,7 @@ describe("background card following the agent's record (docs/07 §1.4)", () => {
 		source.set(record({ status: "running", runs: 2, startedAt: START + 20_000 }));
 		source.set(record({ status: "failed", runs: 2, reason: "529 overloaded", startedAt: START + 20_000, endedAt: START + 30_000 }));
 		expect(card.lines()).toEqual(["✓ Agent explore · find auth code · 4 tools · 4.4K tok · 8s ▸"]);
-		expect(row(link, { run: 2 }).lines()).toEqual(["✗ Agent explore · find auth code · failed · 529 overloaded · 10s"]);
+		expect(row(link, { run: 2 }).lines()).toEqual(["× Agent explore · find auth code · failed · 529 overloaded · 10s"]);
 	});
 
 	it("finds each run's outcome after restore, also for a later agent_send run (resume)", () => {

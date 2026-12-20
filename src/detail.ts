@@ -43,7 +43,7 @@ const ICONS: Record<AgentStatus, string> = {
 	queued: "◌",
 	running: "●",
 	completed: "✓",
-	failed: "✗",
+	failed: "×",
 	aborted: "■",
 	max_turns: "↻",
 	context_limit: "◔",
@@ -167,7 +167,7 @@ function activityLine(entry: ToolCallEntry, theme: Theme, now: number): string {
 	if (entry.endedAt === undefined) {
 		return `${theme.fg("accent", "●")} ${entry.line}${theme.fg("dim", ` · ${formatDuration(now - entry.startedAt)}`)}`;
 	}
-	const icon = entry.isError ? theme.fg("error", "✗") : theme.fg("success", "✓");
+	const icon = entry.isError ? theme.fg("error", "×") : theme.fg("success", "✓");
 	return `${icon} ${entry.line}${theme.fg("dim", ` · ${formatDuration(entry.endedAt - entry.startedAt)}`)}`;
 }
 

@@ -157,10 +157,10 @@ const REPORT_PREVIEW_LINES = 40;
 const LABEL_MAX = 60;
 
 const ICONS: Record<AgentStatus, string> = {
-	queued: "●",
+	queued: "◌",
 	running: "●",
 	completed: "✓",
-	failed: "✗",
+	failed: "×",
 	aborted: "■",
 	max_turns: "↻",
 	context_limit: "◔",
@@ -229,7 +229,7 @@ export class AgentCard implements Component {
 		const head: Head = (status, extra, faded = false) => {
 			// Faded: the whole line in one dim run, extras passed uncolored.
 			const fg = faded ? (_color: ThemeColor, text: string) => text : (color: ThemeColor, text: string) => theme.fg(color, text);
-			const icon = status === "error" ? fg("error", "✗") : fg(ICON_COLORS[status], ICONS[status]);
+			const icon = status === "error" ? fg("error", "×") : fg(ICON_COLORS[status], ICONS[status]);
 			const model = this.args.model?.trim() ? [this.args.model.trim()] : [];
 			const parts = [fg("accent", typeName), label, ...(followUp ? [fg("dim", "follow-up")] : []), ...model, ...extra];
 			const title = faded ? "Agent" : theme.bold(theme.fg("toolTitle", "Agent"));

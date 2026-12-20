@@ -52,7 +52,7 @@ describe("detailContent", () => {
 		expect(lines).not.toContain("  prompt line 9");
 		expect(lines).toContain("  … 2 more lines (e to expand)");
 		expect(lines).toContain("  ✓ Grep (/lib\\/http/ in src) · 0s");
-		expect(lines).toContain("  ✗ Edit (src/api/user.ts) · 0s");
+		expect(lines).toContain("  × Edit (src/api/user.ts) · 0s");
 		expect(lines).toContain("  ● Bash (npm run typecheck) · 14s");
 		expect(lines.at(-1)).toBe("Writing: 类型检查通过后我会再确认");
 	});
@@ -144,6 +144,8 @@ describe("AgentDetailView", () => {
 		expect(lines.at(-1)).toMatch(/^╰─+╯$/);
 		expect(lines.at(-2)).toContain("e prompt · x stop · esc close");
 		for (const line of lines) expect(visibleWidth(line)).toBe(70);
+		const { v: failed } = view(record({ status: "failed", endedAt: 9000 }));
+		expect(failed.render(70)[0]).toMatch(/ × failed · \S+ ─╮$/);
 	});
 
 	it("shows the context fill left of the duration once the child reports one", () => {
