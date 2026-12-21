@@ -4,7 +4,7 @@ import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
 
 import type { ThinkingLevel } from "./config.js";
 import type { ModelRef } from "./models.js";
-import { CONTEXT_GRACE_TURNS, ChildObserver, type ContextUsageLike, type ProgressSnapshot } from "./observer.js";
+import { CONTEXT_GRACE_TURNS, ChildObserver, type ContextUsageLike, type ProgressSnapshot, type ReportedUsage } from "./observer.js";
 import { CONTEXT_BUDGET_MESSAGE_TYPE, contextBudgetReminder, TURN_BUDGET_MESSAGE_TYPE, turnBudgetReminder } from "./prompts.js";
 import type { AgentType } from "./types.js";
 
@@ -76,6 +76,7 @@ export interface ChildRunOptions {
 	contextLimit?: number;
 	cwd?: string;
 	onProgress?: (snapshot: ProgressSnapshot) => void;
+	onUsage?: (entry: ReportedUsage) => void;
 }
 
 export class ChildRun {
@@ -99,6 +100,7 @@ export class ChildRun {
 					`still calling tools ${CONTEXT_GRACE_TURNS} turns after its context passed ${options.contextLimit}%`,
 				),
 			onChange: () => options.onProgress?.(this.observer.snapshot()),
+			onUsage: options.onUsage,
 			contextUsage: () => session.contextUsage(),
 		});
 	}

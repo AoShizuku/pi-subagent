@@ -307,6 +307,20 @@ export function createSubagentExtension(deps: SubagentDeps = {}): (pi: Extension
 					persist: (record) => {
 						if (!current.closed) pi.appendEntry(ENTRY_TYPE, toEntry(record));
 					},
+					onUsage: (record, entry) => {
+						if (current.closed) return;
+						const slash = record.model.indexOf("/");
+						const provider = entry.provider || (slash > 0 ? record.model.slice(0, slash) : "");
+						const model = entry.model || (slash > 0 ? record.model.slice(slash + 1) : "");
+						if (!provider || !model) return;
+						pi.appendUsage({
+							kind: "subagent",
+							provider,
+							model,
+							usage: entry.usage,
+							note: `${record.agentId} (${record.type})`,
+						});
+					},
 					onFinished: (record) => finalize(current, record),
 				}),
 				batcher: new NotificationBatcher<AgentRecord>({

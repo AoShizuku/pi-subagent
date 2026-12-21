@@ -1,7 +1,7 @@
 // Agent records, the shared FIFO queue, the single terminal writer, follow-ups, stops, persistence and restore
 // (docs/06 §1, §3, §4, §6-§9).
 
-import { type ContextFill, emptyUsage, type ProgressSnapshot, type ToolCallEntry, type UsageTotals } from "./observer.js";
+import { type ContextFill, emptyUsage, type ProgressSnapshot, type ReportedUsage, type ToolCallEntry, type UsageTotals } from "./observer.js";
 import {
 	type AgentStatus,
 	ChildRun,
@@ -84,6 +84,8 @@ export interface ManagerOptions {
 	persist?: (record: AgentRecord) => void;
 	/** Called once per run when it reaches a terminal state, before that state is persisted. */
 	onFinished?: (record: AgentRecord) => void;
+	/** Called on each child assistant turn with non-zero usage (for `pi.appendUsage()`). */
+	onUsage?: (record: AgentRecord, entry: ReportedUsage) => void;
 }
 
 export interface ExecuteOptions {
@@ -465,6 +467,7 @@ export class AgentManager {
 					options.onProgress?.(snapshot);
 					this.changed(record);
 				},
+				onUsage: (entry) => this.options.onUsage?.(record, entry),
 			});
 			handle.run = run;
 			record.activity = run.observer.activity;

@@ -1,5 +1,6 @@
 // Child session events -> progress and statistics; drives the turn and context budgets (docs/06 §2, docs/02 §9).
 
+import type { Usage } from "@earendil-works/pi-ai";
 import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
 
 import { toolLine } from "./tool-line.js";
@@ -10,6 +11,13 @@ export interface UsageTotals {
 	cacheRead: number;
 	cacheWrite: number;
 	cost: number;
+}
+
+/** One assistant turn's full usage reported by the child, ready for `pi.appendUsage()`. */
+export interface ReportedUsage {
+	provider?: string;
+	model?: string;
+	usage: Usage;
 }
 
 export interface ActiveTool {
@@ -71,6 +79,8 @@ export interface ObserverOptions {
 	/** Called once, when the model still calls tools CONTEXT_GRACE_TURNS turns after the reminder. */
 	onContextLimit?: () => void;
 	onChange?: () => void;
+	/** Called on each child assistant message with non-zero usage (for `pi.appendUsage()`). */
+	onUsage?: (entry: ReportedUsage) => void;
 	/** Reads the session's context fill; called on every event but streamed deltas. */
 	contextUsage?: () => ContextUsageLike | undefined;
 	cwd?: string;
@@ -103,6 +113,9 @@ function isEmptyStub(message: MessageLike): boolean {
 
 interface MessageLike {
 	role?: string;
+	provider?: string;
+	model?: string;
+	responseModel?: string;
 	stopReason?: string;
 	content?: Array<{ type: string; text?: string }>;
 	usage?: {
@@ -110,7 +123,18 @@ interface MessageLike {
 		output?: number;
 		cacheRead?: number;
 		cacheWrite?: number;
-		cost?: { total?: number };
+		cacheWrite1h?: number;
+		reasoning?: number;
+		imageOutput?: number;
+		totalTokens?: number;
+		cost?: {
+			input?: number;
+			output?: number;
+			cacheRead?: number;
+			cacheWrite?: number;
+			total?: number;
+			totalFromProvider?: boolean;
+		};
 	};
 }
 
@@ -222,12 +246,44 @@ export class ChildObserver {
 
 	private addUsage(message: MessageLike): void {
 		if (message.role !== "assistant" || !message.usage) return;
-		const usage = message.usage;
-		this.usage.input += usage.input ?? 0;
-		this.usage.output += usage.output ?? 0;
-		this.usage.cacheRead += usage.cacheRead ?? 0;
-		this.usage.cacheWrite += usage.cacheWrite ?? 0;
-		this.usage.cost += usage.cost?.total ?? 0;
+		const raw = message.usage;
+		const input = raw.input ?? 0;
+		const output = raw.output ?? 0;
+		const cacheRead = raw.cacheRead ?? 0;
+		const cacheWrite = raw.cacheWrite ?? 0;
+		const costTotal = raw.cost?.total ?? 0;
+		this.usage.input += input;
+		this.usage.output += output;
+		this.usage.cacheRead += cacheRead;
+		this.usage.cacheWrite += cacheWrite;
+		this.usage.cost += costTotal;
+
+		if (!this.options.onUsage) return;
+		const totalTokens = raw.totalTokens ?? input + output + cacheRead + cacheWrite;
+		if (input === 0 && output === 0 && cacheRead === 0 && cacheWrite === 0 && totalTokens === 0 && costTotal === 0) return;
+		const usage: Usage = {
+			input,
+			output,
+			cacheRead,
+			cacheWrite,
+			...(raw.cacheWrite1h !== undefined ? { cacheWrite1h: raw.cacheWrite1h } : {}),
+			...(raw.reasoning !== undefined ? { reasoning: raw.reasoning } : {}),
+			...(raw.imageOutput !== undefined ? { imageOutput: raw.imageOutput } : {}),
+			totalTokens,
+			cost: {
+				input: raw.cost?.input ?? 0,
+				output: raw.cost?.output ?? 0,
+				cacheRead: raw.cost?.cacheRead ?? 0,
+				cacheWrite: raw.cost?.cacheWrite ?? 0,
+				total: costTotal,
+				...(raw.cost?.totalFromProvider !== undefined ? { totalFromProvider: raw.cost.totalFromProvider } : {}),
+			},
+		};
+		this.options.onUsage({
+			provider: message.provider,
+			model: message.responseModel ?? message.model,
+			usage,
+		});
 	}
 
 	/**

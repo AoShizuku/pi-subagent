@@ -200,6 +200,7 @@ describe("foreground run (real SDK, faux provider)", () => {
 	it("runs the agent tool end to end through the extension with the real child factory", async () => {
 		faux.setResponses([fauxAssistantMessage(fauxToolCall("read", { path: "hello.txt" }), { stopReason: "toolUse" }), fauxAssistantMessage("hello.txt says hi.")]);
 		const handlers = new Map<string, (event: unknown, ctx: unknown) => unknown>();
+		const usageRecords: Array<{ kind: string; provider: string; model: string; note?: string; usage: { totalTokens: number } }> = [];
 		let tool: { execute: (...args: unknown[]) => Promise<{ content: Array<{ text: string }>; details: { status: string; resultFile?: string; sessionFile?: string } }> } | undefined;
 		const pi = {
 			on: (event: string, handler: (event: unknown, ctx: unknown) => unknown) => handlers.set(event, handler),
@@ -209,6 +210,7 @@ describe("foreground run (real SDK, faux provider)", () => {
 			registerCommand: () => {},
 			registerMessageRenderer: () => {},
 			appendEntry: () => {},
+			appendUsage: (record: (typeof usageRecords)[number]) => usageRecords.push(record),
 			events: { emit: () => {}, on: () => () => {} },
 			getActiveTools: () => ["read", "bash", "agent"],
 			getThinkingLevel: () => "off",
@@ -240,6 +242,8 @@ describe("foreground run (real SDK, faux provider)", () => {
 		expect(result.details.resultFile).toBe(join(childDir, "ag-1.result.md"));
 		expect(readFileSync(join(childDir, "ag-1.result.md"), "utf8")).toBe("hello.txt says hi.");
 		expect(dirname(result.details.sessionFile ?? "")).toBe(childDir);
+		expect(usageRecords).toHaveLength(2);
+		expect(usageRecords[0]).toMatchObject({ kind: "subagent", provider: faux.provider.id, model: faux.getModel().id, note: "ag-1 (explore)" });
 		await handlers.get("session_shutdown")?.({ reason: "quit" }, ctx);
 	});
 
@@ -268,6 +272,7 @@ async function extensionHarness() {
 		getActiveTools: () => ["read", "bash", "agent"],
 		getThinkingLevel: () => "off",
 		appendEntry: (_type: string, data: { status: string; agentId: string }) => appended.push({ ...data }),
+		appendUsage: () => {},
 		sendMessage: (message: { content: string; customType: string }, options: { triggerTurn?: boolean }) => sent.push({ message, options }),
 		events: { emit: () => {}, on: () => () => {} },
 	} as unknown as ExtensionAPI;

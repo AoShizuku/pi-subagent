@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { ExtensionAPI, Theme, ToolDefinition } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, Theme, ToolDefinition, UsageRecord } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { editorHasFocus, createSubagentExtension, nextAgentNumber, shouldNotify } from "./index.js";
@@ -63,6 +63,7 @@ function harness(options: HarnessOptions = {}) {
 	const notices: Array<{ text: string; level: string }> = [];
 	const sent: SentMessage[] = [];
 	const appended: AgentEntry[] = [];
+	const appendedUsage: UsageRecord[] = [];
 	const busListeners = new Map<string, Set<(data: unknown) => void>>();
 	const emitted: Array<{ channel: string; data: unknown }> = [];
 	const inputHandlers: Array<(data: string) => { consume?: boolean } | undefined> = [];
@@ -90,6 +91,7 @@ function harness(options: HarnessOptions = {}) {
 		getActiveTools: () => options.activeTools ?? ["read", "bash", "edit", "write", "agent"],
 		getThinkingLevel: () => "medium",
 		appendEntry: (_type: string, data: AgentEntry) => appended.push(structuredClone(data)),
+		appendUsage: (record: UsageRecord) => appendedUsage.push(structuredClone(record)),
 		sendMessage: (message: SentMessage["message"], opts: SentMessage["options"]) => sent.push({ message, options: opts }),
 		events,
 	} as unknown as ExtensionAPI;
@@ -165,6 +167,7 @@ function harness(options: HarnessOptions = {}) {
 		ui,
 		sent,
 		appended,
+		appendedUsage,
 		events,
 		emitted,
 		lastState,
@@ -1096,5 +1099,54 @@ describe("HUD protocol and keyboard focus", () => {
 		expect(editorHasFocus({ getFocusedComponent: () => ({ getText: () => "" }) })).toBe(true);
 		expect(editorHasFocus({ getFocusedComponent: () => ({ render: () => [] }) })).toBe(false);
 		expect(editorHasFocus({ getFocusedComponent: () => null })).toBe(false);
+	});
+
+	it("records child assistant usage via pi.appendUsage without double-counting follow-ups or zero stubs", async () => {
+		let run = 0;
+		const factory = new FakeFactory(() => async (session) => {
+			run += 1;
+			if (run === 1) {
+				await session.turn({ text: "working", tools: [{ name: "read" }], usage: { input: 100, output: 20, cacheRead: 30, cacheWrite: 10, cost: 0.01 } });
+				await session.turn({ text: "done", usage: { input: 120, output: 40, cost: 0.02 } });
+				// Zero-usage stub should not produce an extra usage entry.
+				await session.turn({ stopReason: "aborted", usage: { input: 0, output: 0, cost: 0 } });
+			} else {
+				await session.turn({ text: "continued", usage: { input: 50, output: 15, cost: 0.005 } });
+			}
+		});
+		const h = harness({ factory });
+		await h.emit("session_start", { reason: "startup" });
+
+		await h.call({ description: "scan", prompt: "go", agent_type: "explore" });
+		expect(h.appendedUsage).toHaveLength(2);
+		expect(h.appendedUsage[0]).toEqual({
+			kind: "subagent",
+			provider: "faux",
+			model: "faux-1",
+			note: "ag-1 (explore)",
+			usage: {
+				input: 100,
+				output: 20,
+				cacheRead: 30,
+				cacheWrite: 10,
+				totalTokens: 160,
+				cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0.01 },
+			},
+		});
+		expect(h.appendedUsage[1]?.usage.totalTokens).toBe(160);
+
+		// Follow-up via agent_send only appends the new run's turn, never re-logging run 1.
+		const transcript = h.factory.sessions[0]?.sessionFile ?? "";
+		mkdirSync(join(h.sessionDir, "subagents", "parent-1"), { recursive: true });
+		writeFileSync(transcript, "{}\n");
+		await h.callTool("agent_send", { agent_id: "ag-1", message: "one more check" });
+		expect(h.appendedUsage).toHaveLength(3);
+		expect(h.appendedUsage[2]).toMatchObject({
+			kind: "subagent",
+			provider: "faux",
+			model: "faux-1",
+			note: "ag-1 (explore)",
+			usage: { input: 50, output: 15, totalTokens: 65, cost: { total: 0.005 } },
+		});
 	});
 });
