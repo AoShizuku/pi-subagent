@@ -767,6 +767,7 @@ describe("agent_send", () => {
 		await h.emit("session_start", { reason: "startup" });
 		const result = await h.call({ description: "d", prompt: "p" });
 		expect(result.content[0]?.text).not.toContain("agent_send");
+		expect(result.content[0]?.text).toContain("note: context window reached its limit (72% used); this subagent cannot be continued");
 		mkdirSync(join(h.sessionDir, "subagents", "parent-1"), { recursive: true });
 		writeFileSync(factory.sessions[0]?.sessionFile ?? "", "{}\n");
 		await expect(h.callTool("agent_send", { agent_id: "ag-1", message: "m" })).rejects.toThrow(

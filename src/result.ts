@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { AgentRecord } from "./manager.js";
+import { contextPercent } from "./observer.js";
 import { NO_FINAL_REPORT, PARENT_INTERRUPTED, SESSION_ENDED, STOPPED_BY_PARENT, STOPPED_BY_USER } from "./run.js";
 
 /**
@@ -85,6 +86,13 @@ export function nextStep(record: Pick<AgentRecord, "status" | "reason">, continu
 	}
 }
 
+/** Note added when the agent hit its context limit without being aborted for it (e.g. wrapped up in time). */
+export function contextLimitedNote(record: Pick<AgentRecord, "status" | "contextLimited" | "context">): string | undefined {
+	if (!record.contextLimited || record.status === "context_limit") return undefined;
+	const fill = record.context ? ` (${contextPercent(record.context)}% used)` : "";
+	return `context window reached its limit${fill}; this subagent cannot be continued — start a new agent if more work is needed`;
+}
+
 /** agent_send can resume it: its transcript exists and its context stayed below the limit (docs/06 §6). */
 export function isContinuable(record: Pick<AgentRecord, "contextLimited">, transcript: string | undefined): boolean {
 	return transcript !== undefined && !record.contextLimited;
@@ -126,7 +134,10 @@ export function formatResult(record: AgentRecord, options: FormatOptions): { tex
 	if (cut.truncated && options.resultFile) {
 		lines.push(`full report: ${options.resultFile} (truncated at ${cut.text.length} of ${cut.total} characters; read the file for the rest)`);
 	}
-	for (const note of record.notes) lines.push(`note: ${note}`);
+	const notes = [...record.notes];
+	const limitNote = contextLimitedNote(record);
+	if (limitNote) notes.push(limitNote);
+	for (const note of notes) lines.push(`note: ${note}`);
 	if (options.transcript) lines.push(`transcript: ${options.transcript}`);
 	const continuable = isContinuable(record, options.transcript);
 	if (continuable && record.status === "completed") lines.push(followUpHint(record.agentId));
@@ -162,11 +173,11 @@ export interface NotificationItem {
 }
 
 /** One summary line per agent, worded per status (docs/06 §5.1). */
-export function summaryLine(record: Pick<AgentRecord, "agentId" | "description" | "status" | "reason" | "maxTurns">): string {
+export function summaryLine(record: Pick<AgentRecord, "agentId" | "description" | "status" | "reason" | "maxTurns" | "contextLimited">): string {
 	const head = `Subagent ${record.agentId} "${record.description}"`;
 	switch (record.status) {
 		case "completed":
-			return `${head} completed.`;
+			return record.contextLimited ? `${head} completed (context limit reached; cannot be continued).` : `${head} completed.`;
 		case "failed":
 			return `${head} failed: ${trimPeriod(record.reason ?? "unknown error")}.`;
 		case "max_turns":
@@ -207,7 +218,10 @@ export function formatNotification(items: readonly NotificationItem[], limits: N
 			lines.push("<result>", body || NO_FINAL_REPORT, "</result>");
 		}
 		if ((cut.truncated || !fits) && record.resultFile) lines.push(`<result-file>${escapeXml(record.resultFile)}</result-file>`);
-		for (const note of record.notes) lines.push(`<note>${escapeXml(note)}</note>`);
+		const notes = [...record.notes];
+		const limitNote = contextLimitedNote(record);
+		if (limitNote) notes.push(limitNote);
+		for (const note of notes) lines.push(`<note>${escapeXml(note)}</note>`);
 		lines.push("</agent>");
 		blocks.push(lines.join("\n"));
 	}

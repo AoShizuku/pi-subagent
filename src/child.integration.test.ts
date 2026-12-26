@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createChildAgentSession, createChildSessionFactory, type ChildFactoryOptions } from "./child.js";
 import { createSubagentExtension } from "./index.js";
 import { AgentManager } from "./manager.js";
-import { TURN_BUDGET_MESSAGE_TYPE } from "./prompts.js";
+import { TURN_BUDGET_MESSAGE_TYPE, turnBudgetReminder } from "./prompts.js";
 import type { ChildSpec } from "./run.js";
 import { builtinAgentsDir, effectiveTools, loadAgentTypes, type AgentType } from "./types.js";
 
@@ -180,7 +180,7 @@ describe("foreground run (real SDK, faux provider)", () => {
 		expect(record.stats.turns).toBe(3);
 		// Reminder after turn 1 (2 left), seen by the request for turn 2.
 		// The custom message reaches the model as a user message.
-		expect(seen[1]).toContain('{"role":"user","content":[{"type":"text","text":"You have 2 turns left. Stop exploring and write your final report now."}]');
+		expect(seen[1]).toContain(`{"role":"user","content":[{"type":"text","text":${JSON.stringify(turnBudgetReminder(2))}}]`);
 		expect(seen[0]).not.toContain("turns left");
 		expect(seen).toHaveLength(3);
 		// In the transcript it stays a hidden custom message.

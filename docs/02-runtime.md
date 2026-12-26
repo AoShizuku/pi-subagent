@@ -292,7 +292,7 @@ const last = lastAssistantMessage(session.messages);
 - 第一次在**以工具调用结束的轮**之后看到占用 ≥ 阈值：注入一条只进上下文的提醒（`customType: "subagent-context-budget"`）：
 
   ```
-  Your context window is 72% full. Stop exploring and write your final report now. If you keep calling tools, the run will be stopped and your last message will be used as the report.
+  Your context window is 72% full. Stop exploring and write your final report to the parent now. State explicitly that you are stopping because your context window reached its limit (the parent does not see this reminder), and hand off what you finished, what remains, and key file paths or state so another agent can take over. If you keep calling tools, the run will be stopped and your last message will be used as the report.
   ```
 
 - 提醒之后宽限 3 轮（`CONTEXT_GRACE_TURNS`）：前两轮还可以调工具（比如做一次核实），第 3 轮仍以工具调用结束就 `abort()`，
@@ -300,6 +300,7 @@ const last = lastAssistantMessage(session.messages);
 - 占用到过阈值的 agent 记 `contextLimited`，**不能续话**（06 §6）：续话会从已经过阈值的上下文开始，第一轮就再被提醒。
   这与它怎么结束无关：收到提醒后按时写完报告的 `completed` 也一样；最终回答那一轮才越过阈值、没来得及提醒的也一样。
   这个标记一出现就持久化，父进程中途崩溃后恢复出来的记录同样不能续话。
+  为了不让父 agent 误判“提前结束原因”而白调一次 `agent_send`，当 `contextLimited` 为真且状态不是 `context_limit` 时，结果与通知里都会自动附带一条 `note`（通知摘要行也会标出），说明上下文已到上限、不能续话，需要继续时应新开 agent。
 - 子会话关闭 auto-compaction（`settingsManager.applyOverrides({ compaction: { enabled: false } })`，只在内存里，不写回 settings.json）。
   有了上下文预算，压缩在子会话里没有用处，只剩代价：一次全价 prefill，和被压掉的任务细节。用户把压缩阈值配得比 70% 还低时，
   不关的话子 agent 会先被压缩、再收到汇报提醒，白付一次。注意 `resourceLoader.reload()` 会重读 settings 文件、冲掉内存里的覆盖，
@@ -315,7 +316,11 @@ const last = lastAssistantMessage(session.messages);
 
   ```ts
   session.sendCustomMessage(
-    { customType: "subagent-turn-budget", content: "You have 2 turns left. Stop exploring and write your final report now.", display: false },
+    {
+      customType: "subagent-turn-budget",
+      content: "You have 2 turns left. Stop exploring and write your final report to the parent now. State explicitly that you are stopping due to the turn limit (the parent does not see this reminder), and summarize what you finished, what remains, and key file paths or findings so the parent can follow up.",
+      display: false,
+    },
     { deliverAs: "steer" },
   );
   ```

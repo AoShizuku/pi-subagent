@@ -141,12 +141,22 @@ describe("formatResult", () => {
 		expect(limited).toContain("reason: still calling tools 3 turns after its context passed 70%\npartial report:\nhalf");
 		expect(limited).toContain("The subagent filled its context window before writing a report. Use the partial report");
 		expect(limited).not.toContain("agent_send");
-		// Wrapped up in time: completed, but still not continuable.
-		const completed = formatResult(record({ contextLimited: true }), options).text;
+		// Wrapped up in time: completed, but still not continuable and explicitly noted for the parent.
+		const completed = formatResult(
+			record({ contextLimited: true, context: { tokens: 72_000, window: 100_000 } }),
+			options,
+		).text;
 		expect(completed).toContain("transcript: /t.jsonl");
+		expect(completed).toContain("note: context window reached its limit (72% used); this subagent cannot be continued — start a new agent if more work is needed");
 		expect(completed).not.toContain("agent_send");
+		// Without a context reading, still emits the note without a percentage.
+		const completedNoFill = formatResult(record({ contextLimited: true }), options).text;
+		expect(completedNoFill).toContain("note: context window reached its limit; this subagent cannot be continued — start a new agent if more work is needed");
+		// Status context_limit already explains itself via reason + nextStep; no duplicate note.
+		expect(limited).not.toContain("note: context window reached its limit");
 		const maxTurns = formatResult(record({ status: "max_turns", reason: "ran out of turns (300)", contextLimited: true }), options).text;
 		expect(maxTurns).not.toContain("agent_send");
+		expect(maxTurns).toContain("note: context window reached its limit; this subagent cannot be continued");
 		expect(isContinuable(record(), "/t.jsonl")).toBe(true);
 		expect(isContinuable(record({ contextLimited: true }), "/t.jsonl")).toBe(false);
 		expect(isContinuable(record(), undefined)).toBe(false);
@@ -235,7 +245,22 @@ describe("formatNotification", () => {
 		);
 		expect(summaryLine(record({ status: "max_turns", maxTurns: 60 }))).toBe('Subagent ag-1 "find auth" ran out of turns (60).');
 		expect(summaryLine(record({ status: "context_limit" }))).toBe('Subagent ag-1 "find auth" filled its context window before writing a report.');
+		expect(summaryLine(record({ status: "completed", contextLimited: true }))).toBe(
+			'Subagent ag-1 "find auth" completed (context limit reached; cannot be continued).',
+		);
 		expect(summaryLine(record({ status: "aborted", reason: STOPPED_BY_USER }))).toBe('Subagent ag-1 "find auth" was stopped by the user.');
+	});
+
+	it("notes a completed agent that reached its context limit in notifications", () => {
+		const text = formatNotification(
+			[{ record: record({ contextLimited: true, context: { tokens: 74_000, window: 100_000 } }), continuable: false }],
+			limits,
+		);
+		expect(text).toContain(
+			"<note>context window reached its limit (74% used); this subagent cannot be continued — start a new agent if more work is needed</note>",
+		);
+		expect(text).toContain('Subagent ag-1 "find auth" completed (context limit reached; cannot be continued).');
+		expect(text).not.toContain("agent_send");
 	});
 });
 

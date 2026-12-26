@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { CONTEXT_BUDGET_MESSAGE_TYPE, contextBudgetReminder, TURN_BUDGET_MESSAGE_TYPE } from "./prompts.js";
+import { CONTEXT_BUDGET_MESSAGE_TYPE, contextBudgetReminder, TURN_BUDGET_MESSAGE_TYPE, turnBudgetReminder } from "./prompts.js";
 import { ChildRun, finalReport, PARENT_INTERRUPTED } from "./run.js";
 import { assistantMessage, blockUntilAborted, FakeSession, runUntilAborted } from "./test-helpers.js";
 
@@ -67,7 +67,9 @@ describe("ChildRun", () => {
 		const session = new FakeSession(runUntilAborted);
 		const outcome = await run(session, 4);
 		expect(outcome).toEqual({ status: "max_turns", reason: "ran out of turns (4)", text: "still working", notes: [] });
-		expect(session.steered).toEqual([{ customType: TURN_BUDGET_MESSAGE_TYPE, content: "You have 2 turns left. Stop exploring and write your final report now." }]);
+		expect(session.steered).toEqual([{ customType: TURN_BUDGET_MESSAGE_TYPE, content: turnBudgetReminder(2) }]);
+		expect(turnBudgetReminder(2)).toContain("You have 2 turns left.");
+		expect(turnBudgetReminder(2)).toContain("the parent does not see this reminder");
 		expect(session.aborts).toBe(1);
 	});
 
@@ -83,6 +85,8 @@ describe("ChildRun", () => {
 		});
 		expect(session.steered).toEqual([{ customType: CONTEXT_BUDGET_MESSAGE_TYPE, content: contextBudgetReminder(75) }]);
 		expect(contextBudgetReminder(75)).toContain("Your context window is 75% full.");
+		expect(contextBudgetReminder(75)).toContain("the parent does not see this reminder");
+		expect(contextBudgetReminder(75)).toContain("another agent can take over");
 		expect(session.aborts).toBe(1);
 	});
 

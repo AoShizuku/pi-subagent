@@ -92,12 +92,12 @@ export const PARAM_DESCRIPTIONS = {
 export const TURN_BUDGET_MESSAGE_TYPE = "subagent-turn-budget";
 
 export function turnBudgetReminder(turnsLeft: number): string {
-	return `You have ${turnsLeft} turn${turnsLeft === 1 ? "" : "s"} left. Stop exploring and write your final report now.`;
+	return `You have ${turnsLeft} turn${turnsLeft === 1 ? "" : "s"} left. Stop exploring and write your final report to the parent now. State explicitly that you are stopping due to the turn limit (the parent does not see this reminder), and summarize what you finished, what remains, and key file paths or findings so the parent can follow up.`;
 }
 
 export const CONTEXT_BUDGET_MESSAGE_TYPE = "subagent-context-budget";
 
 /** Sent once the context passes the type's limit (docs/02 §9); the run is stopped if tool calls go on. */
 export function contextBudgetReminder(percent: number): string {
-	return `Your context window is ${percent}% full. Stop exploring and write your final report now. If you keep calling tools, the run will be stopped and your last message will be used as the report.`;
+	return `Your context window is ${percent}% full. Stop exploring and write your final report to the parent now. State explicitly that you are stopping because your context window reached its limit (the parent does not see this reminder), and hand off what you finished, what remains, and key file paths or state so another agent can take over. If you keep calling tools, the run will be stopped and your last message will be used as the report.`;
 }
